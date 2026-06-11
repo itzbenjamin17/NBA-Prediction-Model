@@ -1,111 +1,112 @@
-﻿# NBA Prediction Model
+# NBA Game Prediction Model
 
-End-to-end machine learning workflow for predicting NBA game outcomes from team form, matchup context, and player-availability proxies.
 
-This project is notebook-driven and produces two core artifacts:
+## Architecture
 
-- a training dataset for model fitting
-- a prediction dataset for upcoming games
-
-## What This Project Does
-
-1. Pulls NBA regular-season game and player logs from nba_api.
-2. Engineers leakage-safe rolling features from prior games only.
-3. Builds a game-level training table from home and away team perspectives.
-4. Trains and evaluates a classifier in a separate modeling notebook.
-5. Generates timestamped prediction outputs for upcoming matchups.
-
-## Main Files
-
-- NBA prediction data collection.ipynb
-  Builds rolling features and exports dataset files.
-- NBA prediction model.ipynb
-  Trains the model and writes prediction outputs.
-- rolling stats.csv
-  Final training dataset created by data collection notebook.
-- games to predict.csv
-  Upcoming games with the same feature schema used for training.
-- predictions/
-  Historical timestamped model prediction exports.
-- requirements.txt
-  Python dependencies.
-
-## Feature Engineering Highlights
-
-The data collection notebook creates team- and game-level features such as:
-
-- Rolling box-score form: PTS, FGM/FGA, FG3M/FG3A, FTM/FTA, REB, AST, STL, BLK, TOV, PF
-- Rolling win percentage
-- Days rest and rest advantage
-- Team-versus-opponent feature deltas
-- Top-scorer proxy features, including:
-  - expected availability rate for top 1/2/3 scorers
-  - pre-game top scorer PPG
-  - combined top-3 pre-game PPG
-  - scorer concentration metrics
-
-All rolling and scorer features are built with past-only information to reduce leakage.
-
-## Setup
-
-### 1. Create and activate a virtual environment (Windows PowerShell)
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+```
+NBA API
+  └── LeagueGameFinder      (raw box scores, 2 seasons)
+  └── PlayerGameLog         (per-player game-by-game logs)
+  └── BoxScoreAdvancedV3    (OffRtg, DefRtg, Pace, TS%)
+  └── BoxScoreTraditionalV3 (actual starting lineups)
+  └── PlayerEstimatedMetrics(Player Impact Estimate — PIE)
+        |
+        v
+Feature Engineering (pandas)
+  ├── 5-game rolling box-score averages  (leakage-safe: shift(1))
+  ├── 10-game rolling win percentage
+  ├── Chronological Elo Power Ratings    (Margin-of-Victory adjusted)
+  ├── Starting Lineup Strength           (sum of starters' PIE ratings)
+  ├── 10-game rolling OffRtg/DefRtg/Pace (per-team advanced stats)
+  ├── Player availability proxy          (top-3 scorer participation rate)
+  ├── Rest advantage / back-to-back flags
+  └── Altitude/schedule context          (Denver, Utah)
+        |
+        v
+XGBoost Classifier
+  └── Class imbalance correction     (scale_pos_weight)
+  └── Probability calibration        (CalibratedClassifierCV)
+  └── Baseline comparisons           (Home Prior, Win% Rule, Logistic Regression)
+  └── Feature importance analysis
 ```
 
-### 2. Install dependencies
+---
 
-```powershell
+## Repository Structure
+
+```
+.
+├── Data Collection.ipynb                  # Step 1: Build the training dataset
+├── fetch_historical_api_features.py       # Step 2: Download advanced API features (~45 min)
+├── Model Training and Backtesting.ipynb   # Step 3: Train and evaluate the XGBoost model
+│
+└── requirements.txt
+```
+
+---
+
+## How to Run
+
+### 1. Setup
+
+```bash
+python -m venv venv
+venv\Scripts\activate        # Windows
 pip install -r requirements.txt
 ```
 
-## How To Run
+### 2. Collect Base Data
 
-1. Open NBA prediction data collection.ipynb and run all cells in order.
-2. Confirm these files are generated/updated:
-   - rolling stats.csv
-   - games to predict.csv
-3. Open NBA prediction model.ipynb and run all cells in order.
-4. Check predictions/ for a new timestamped prediction file.
+Open **`Data Collection.ipynb`** and click **Run All**.
 
-## Expected Outputs
+- Downloads raw game logs for all configured seasons from the NBA API
+- Engineers rolling features, Elo ratings, and schedule context
+- Outputs: `rolling stats.csv`, `advanced_stats.csv`, `games to predict.csv`
 
-- rolling stats.csv
-  Game-level training data (home-team perspective) with engineered features and target Win.
-- games to predict.csv
-  Upcoming matchups transformed into the same feature space as training data.
-- predictions/Predictions\_\*.csv
-  Model predictions for upcoming games.
+### 3. Download Advanced API Features *(~45 minutes)*
+
+```bash
+python fetch_historical_api_features.py
+```
+
+- Fetches actual starting lineups and advanced box scores for every historical game
+- Computes lineup PIE strength and 10-game rolling OffRtg/DefRtg/Pace per team
+- Auto-saves a checkpoint every 50 games — safe to interrupt and resume
+- Outputs: `advanced_stats_merged.csv`
+
+### 4. Train & Evaluate the Model
+
+Open **`Model Training and Backtesting.ipynb`** and click **Run All**.
+
+- Splits data chronologically at `SPLIT_DATE` to prevent target leakage
+- Trains an XGBoost classifier with class imbalance correction
+- Calibrates output probabilities so confidence scores are trustworthy
+- Compares against three baselines (Home Prior, Win% Rule, Logistic Regression)
+- Saves timestamped predictions to the `predictions/` folder
+
+---
+
+## Configuration
+
+Both notebooks have a **CONFIGURATION** cell at the top — the first code cell. All tunable values live there:
+
+| Variable | Where | Default | Description |
+|---|---|---|---|
+| `SEASONS` | Data Collection | `["2025-26", "2024-25"]` | Seasons to download |
+| `ROLLING_WINDOW` | Data Collection | `10` | Box score moving average span |
+| `API_DELAY` | Both | `0.65` | Rate limiting for `nba_api` |
+| `SPLIT_DATE` | ML Notebook | `"2026-01-01"` | Train/test cutoff date |
+| `N_ESTIMATORS` | ML Notebook | `100` | XGBoost trees |
+| `LEARNING_RATE` | ML Notebook | `0.05` | XGBoost learning rate |
+| `MAX_DEPTH` | ML Notebook | `4` | XGBoost tree depth |
+
+---
 
 ## Dependencies
 
-Core libraries used in this project:
+```bash
+pip install -r requirements.txt
+```
 
-- pandas
-- numpy
-- scikit-learn
-- xgboost
-- nba_api
-- matplotlib
-- jupyter/ipykernel
+Core libraries: `pandas`, `numpy`, `xgboost`, `scikit-learn`, `nba_api`, `matplotlib`, `seaborn`, `pdfplumber`, `tqdm`
 
-For full pinned versions, see requirements.txt.
-
-## Notes
-
-- API calls are rate-limited with a configurable delay in the notebook.
-- Prediction coverage depends on available historical data and upcoming schedule windows.
-- Some earliest-season games are dropped during cleanup due to insufficient rolling history.
-
-## Future Improvements
-
-- Add richer injury/reporting data instead of participation-based availability proxies.
-- Extend backtesting across more seasons with rolling retraining.
-- Add a script or CLI entry point for one-command execution outside notebooks.
-- Add experiment tracking and model versioning.
-
-## Author
-
-Benjamin

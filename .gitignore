@@ -1,3 +1,8 @@
 predictions/
-rolling stats.csv
-games to predict.csv
+venv/
+docs/
+AGENTS.md
+issues/
+__pycache__/
+.ipynb_checkpoints/
+*.csv
