@@ -251,6 +251,54 @@ def test_load_predictions_reads_home_win_probability(tmp_path):
     assert frame.iloc[0]["AwayTeam"] == "IND"
 
 
+def test_load_odds_preview_schema(tmp_path):
+    """The preview adapter parses the quick aggregated export into clean schema."""
+    path = tmp_path / "preview.csv"
+    pd.DataFrame({
+        "match_date": ["2026-01-15", "2026-01-16"],
+        "home_team": ["Brooklyn Nets", "Boston Celtics"],
+        "away_team": ["Cleveland Cavaliers", "New York Knicks"],
+        "home_odds": [2.18, 1.55],
+        "away_odds": [1.72, 2.45],
+        "bookmakers_count": [16, 14],
+    }).to_csv(path, index=False)
+    config = _config(tmp_path, odds_name="preview.csv", schema="preview")
+    loaded = load_odds(config)
+    assert len(loaded.odds) == 2
+    assert set(["Date", "HomeTeam", "AwayTeam", "HomePrice", "AwayPrice"]).issubset(loaded.odds.columns)
+    first = loaded.odds.iloc[0]
+    assert first["Date"] == "2026-01-15"
+    assert first["HomeTeam"] == "Brooklyn Nets"
+    assert first["HomePrice"] == pytest.approx(2.18)
+    assert first["AwayPrice"] == pytest.approx(1.72)
+
+
+def test_load_odds_preview_missing_columns_raises(tmp_path):
+    """A preview source missing required columns raises OddsSourceError. (Req 1.8)"""
+    path = tmp_path / "preview.csv"
+    pd.DataFrame({"match_date": ["2026-01-15"], "home_team": ["Brooklyn Nets"]}).to_csv(path, index=False)
+    config = _config(tmp_path, odds_name="preview.csv", schema="preview")
+    with pytest.raises(OddsSourceError):
+        load_odds(config)
+
+
+def test_load_odds_preview_invalid_row_excluded(tmp_path):
+    """A preview row with a non-numeric price is excluded with a reason."""
+    path = tmp_path / "preview.csv"
+    pd.DataFrame({
+        "match_date": ["2026-01-15", "2026-01-16"],
+        "home_team": ["Brooklyn Nets", "Boston Celtics"],
+        "away_team": ["Cleveland Cavaliers", "New York Knicks"],
+        "home_odds": [2.18, "n/a"],
+        "away_odds": [1.72, 2.45],
+        "bookmakers_count": [16, 14],
+    }).to_csv(path, index=False)
+    config = _config(tmp_path, odds_name="preview.csv", schema="preview")
+    loaded = load_odds(config)
+    assert len(loaded.odds) == 1
+    assert (loaded.unmatched_games["reason"] == "invalid_preview_row").any()
+
+
 def test_load_odds_oddsharvester_sample():
     """The OddsHarvester adapter parses the real sample CSV via bet365."""
     config = BettingConfig(

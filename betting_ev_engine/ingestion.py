@@ -162,6 +162,63 @@ def _load_oddsharvester(df: pd.DataFrame, config: BettingConfig) -> LoadedOdds:
     return LoadedOdds(odds=odds, unmatched_games=unmatched)
 
 
+# Raw column names of the "preview" quick export.
+PREVIEW_REQUIRED_COLUMNS = ("match_date", "home_team", "away_team", "home_odds", "away_odds")
+
+
+def _load_preview(df: pd.DataFrame) -> LoadedOdds:
+    """Adapter: transform the quick "preview" export into the clean schema.
+
+    The preview export is one aggregated row per game with decimal
+    ``home_odds`` / ``away_odds`` and full team names (e.g. "Brooklyn Nets"),
+    plus a ``bookmakers_count``. This is the fast path for iteration; the
+    ``oddsharvester`` (bet365) adapter remains the source for the real backtest.
+
+    A row whose date or price is unparseable is excluded with reason
+    ``invalid_preview_row`` so the game surfaces in the unmatched reports rather
+    than being dropped silently.
+    """
+    missing = set(PREVIEW_REQUIRED_COLUMNS) - set(df.columns)
+    if missing:
+        raise OddsSourceError(
+            f"Preview odds source missing required columns: {sorted(missing)}"
+        )
+
+    rows: list[dict] = []
+    excluded: list[dict] = []
+    for _, r in df.iterrows():
+        date = _extract_date(r["match_date"])
+        try:
+            home_price = float(r["home_odds"])
+            away_price = float(r["away_odds"])
+        except (TypeError, ValueError):
+            home_price = away_price = None  # type: ignore[assignment]
+        # Reject NaN prices (e.g. a non-numeric cell coerced to NaN on read).
+        if home_price is not None and home_price != home_price:
+            home_price = None  # type: ignore[assignment]
+        if away_price is not None and away_price != away_price:
+            away_price = None  # type: ignore[assignment]
+        if date is None or home_price is None or away_price is None:
+            excluded.append({
+                "Date": date,
+                "HomeTeam": r["home_team"],
+                "AwayTeam": r["away_team"],
+                "reason": "invalid_preview_row",
+            })
+            continue
+        rows.append({
+            "Date": date,
+            "HomeTeam": r["home_team"],
+            "AwayTeam": r["away_team"],
+            "HomePrice": home_price,
+            "AwayPrice": away_price,
+        })
+
+    odds = pd.DataFrame(rows, columns=CLEAN_ODDS_COLUMNS)
+    unmatched = pd.DataFrame(excluded, columns=["Date", "HomeTeam", "AwayTeam", "reason"])
+    return LoadedOdds(odds=odds, unmatched_games=unmatched)
+
+
 def _load_clean(df: pd.DataFrame) -> LoadedOdds:
     """Load a CSV already in (or close to) the clean internal schema."""
     missing = set(CLEAN_ODDS_COLUMNS) - set(df.columns)
@@ -191,6 +248,8 @@ def load_odds(config: BettingConfig) -> LoadedOdds:
 
     if config.odds_schema == "oddsharvester":
         return _load_oddsharvester(df, config)
+    if config.odds_schema == "preview":
+        return _load_preview(df)
     return _load_clean(df)
 
 

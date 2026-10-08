@@ -31,8 +31,11 @@ ODDS_FORMATS = ("decimal", "american")
 STAKING_STRATEGIES = ("flat", "kelly")
 
 # Odds-source schema adapters. "oddsharvester" parses the OddsPortal export
-# (stringified per-bookmaker list); "clean" reads HomePrice/AwayPrice directly.
-ODDS_SCHEMAS = ("oddsharvester", "clean")
+# (stringified per-bookmaker list) and is the source for the "real thing";
+# "preview" reads the quick aggregated export (match_date/home_team/away_team/
+# home_odds/away_odds/bookmakers_count); "clean" reads HomePrice/AwayPrice
+# directly for synthetic data and future sources.
+ODDS_SCHEMAS = ("oddsharvester", "preview", "clean")
 
 # De-vig method keys. Only "proportional" ships in the MVP, but the value is
 # kept configurable so Post-MVP methods (e.g. "shin") slot in behind the seam.

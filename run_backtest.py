@@ -19,11 +19,15 @@ from betting_ev_engine.config import BettingConfig
 from betting_ev_engine.team_names import ODDSPORTAL_TEAM_TO_ABBR
 
 # ===== BETTING EV ENGINE CONFIGURATION =====
+# Odds source: the full OddsHarvester (OddsPortal) export carrying every
+# bookmaker per game; ODDS_PRIMARY_BOOK selects the one book used for betting
+# (bet365 for the real backtest). The "preview" and "clean" schemas remain
+# available for the quick aggregated export and synthetic data respectively.
 PREDICTION_CSV    = "predictions/Predictions_10062026_180102.csv"  # Model_Probability source (Req 9.2)
-ODDS_CSV          = "nba_bet365_sample.csv"       # moneyline odds CSV (Req 1.1)
+ODDS_CSV          = "nba_odds_2025_26.csv"        # moneyline odds CSV (Req 1.1)
 ODDS_FORMAT       = "decimal"                     # "decimal" | "american" (Req 1.2)
-ODDS_SCHEMA       = "oddsharvester"               # "oddsharvester" | "clean" source adapter
-ODDS_PRIMARY_BOOK = "bet365"                      # primary bookmaker (Req: one book)
+ODDS_SCHEMA       = "oddsharvester"               # "oddsharvester" (bet365) | "preview" | "clean"
+ODDS_PRIMARY_BOOK = "bet365"                      # primary bookmaker (oddsharvester path only)
 TEAM_NAME_MAP     = ODDSPORTAL_TEAM_TO_ABBR       # odds-source name -> abbreviation (Req 1.7)
 DEVIG_METHOD      = "proportional"                # de-vig seam (Req 2.5, 2.6)
 EDGE_THRESHOLD    = 0.02                           # in [-1, 1] (Req 4.1)
@@ -33,7 +37,7 @@ KELLY_FRACTION    = 0.25                           # in [0, 1] (Req 5.1)
 FLAT_STAKE        = 1.0                            # units, >= 0 (Req 5.1)
 STAKE_CAP         = 0.05                           # fraction of bankroll, in [0, 1] (Req 5.1)
 STARTING_BANKROLL = 100.0                          # > 0 (Req 5.1)
-SPLIT_DATE        = "2025-01-01"                   # out-of-sample cutoff (Req 6.1)
+SPLIT_DATE        = "2026-03-01"                   # out-of-sample cutoff (Req 6.1)
 OUTPUT_DIR        = "predictions"                  # reused output location (Req 8.4)
 
 
